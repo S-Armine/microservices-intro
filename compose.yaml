@@ -89,8 +89,6 @@ services:
       SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS}
       RESOURCE_PROCESSOR_QUEUE: ${RESOURCE_PROCESSOR_QUEUE}
       RESOURCE_PROCESSED_QUEUE: ${RESOURCE_PROCESSED_QUEUE:-resource-processed}
-    ports:
-      - "${RESOURCE_SERVICE_PORT:-8080}:${RESOURCE_SERVICE_PORT:-8080}"
     healthcheck:
       test: ["CMD", "wget", "--spider", "-q", "http://localhost:${RESOURCE_SERVICE_PORT:-8080}/actuator/health"]
       interval: 5s
@@ -152,8 +150,6 @@ services:
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: ${EUREKA_CLIENT_SERVICEURL_DEFAULTZONE}
     deploy:
       replicas: 2
-    ports:
-      - "${SONG_SERVICE_PORT:-8081}"
     healthcheck:
       test: ["CMD", "wget", "--spider", "-q", "http://localhost:${SONG_SERVICE_PORT:-8081}/actuator/health"]
       interval: 5s
@@ -190,6 +186,8 @@ services:
       <<: *logging-env
       SERVER_PORT: ${API_GATEWAY_PORT:-8083}
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: ${EUREKA_CLIENT_SERVICEURL_DEFAULTZONE}
+      AUTH_SERVER_ISSUER: ${AUTH_SERVER_ISSUER:-http://auth-server:9000}
+      AUTH_SERVER_JWK_SET_URI: http://auth-server:${AUTH_SERVER_PORT:-9000}/oauth2/jwks
     ports:
       - "${API_GATEWAY_PORT:-8083}:${API_GATEWAY_PORT:-8083}"
     healthcheck:
@@ -201,6 +199,30 @@ services:
     depends_on:
       eureka-server:
         condition: service_healthy
+      auth-server:
+        condition: service_healthy
+
+  auth-server:
+    build:
+      context: .
+      dockerfile: auth-server/Dockerfile
+    environment:
+      <<: *logging-env
+      SERVER_PORT: ${AUTH_SERVER_PORT:-9000}
+      AUTH_SERVER_PORT: ${AUTH_SERVER_PORT:-9000}
+      AUTH_SERVER_ISSUER: ${AUTH_SERVER_ISSUER:-http://auth-server:9000}
+      AUTH_ADMIN_CLIENT_ID: ${AUTH_ADMIN_CLIENT_ID:-admin-client}
+      AUTH_ADMIN_CLIENT_SECRET: ${AUTH_ADMIN_CLIENT_SECRET:-admin-secret}
+      AUTH_USER_CLIENT_ID: ${AUTH_USER_CLIENT_ID:-user-client}
+      AUTH_USER_CLIENT_SECRET: ${AUTH_USER_CLIENT_SECRET:-user-secret}
+    ports:
+      - "${AUTH_SERVER_PORT:-9000}:${AUTH_SERVER_PORT:-9000}"
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:${AUTH_SERVER_PORT:-9000}/actuator/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
 
   storage-db:
     image: postgres:17-alpine
@@ -232,8 +254,6 @@ services:
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: ${EUREKA_CLIENT_SERVICEURL_DEFAULTZONE}
       AWS_ENDPOINT_URL: ${AWS_ENDPOINT_URL}
       AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION}
-    ports:
-      - "${STORAGE_SERVICE_PORT:-8084}:${STORAGE_SERVICE_PORT:-8084}"
     healthcheck:
       test: ["CMD", "wget", "--spider", "-q", "http://localhost:${STORAGE_SERVICE_PORT:-8084}/actuator/health"]
       interval: 5s
