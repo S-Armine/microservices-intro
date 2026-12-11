@@ -57,9 +57,8 @@ End-to-end tests need Docker and the Compose environment variables configured fo
 
 ```powershell
 docker compose up -d --build
-docker compose port --index 1 song-service 8080
 
-$env:E2E_RESOURCE_SERVICE_URL = "http://localhost:8080"
-$env:E2E_SONG_SERVICE_URL = "http://localhost:<reported-port>"
+$env:E2E_RESOURCE_SERVICE_URL = "http://localhost:8083"
+$env:E2E_SONG_SERVICE_URL = "http://localhost:8083"
 .\gradlew.bat :e2e-tests:e2eTest --rerun-tasks --console=plain
 ```
