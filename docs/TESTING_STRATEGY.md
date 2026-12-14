@@ -53,7 +53,7 @@ Run from the repository root in PowerShell. These Gradle tasks run unit, integra
 .\gradlew.bat clean test contractTest --console=plain
 ```
 
-End-to-end tests need Docker and the Compose environment variables configured for the services. Start the stack and obtain a song-service replica's published host port:
+End-to-end tests go through the API Gateway, which requires an OAuth2 access token (see `auth-server`). Start the stack, then run the suite; the test fixture fetches a client-credentials token automatically using the `admin-client` defaults:
 
 ```powershell
 docker compose up -d --build
@@ -62,3 +62,5 @@ $env:E2E_RESOURCE_SERVICE_URL = "http://localhost:8083"
 $env:E2E_SONG_SERVICE_URL = "http://localhost:8083"
 .\gradlew.bat :e2e-tests:e2eTest --rerun-tasks --console=plain
 ```
+
+If `.env` overrides `AUTH_ADMIN_CLIENT_ID`/`AUTH_ADMIN_CLIENT_SECRET`, also set `E2E_AUTH_CLIENT_ID`/`E2E_AUTH_CLIENT_SECRET` (and `E2E_AUTH_TOKEN_URL` if `auth-server` isn't on `http://localhost:9000`) to match.

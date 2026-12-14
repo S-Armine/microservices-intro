@@ -41,7 +41,7 @@ tasks.register('e2eTest', Test) {
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath
     useJUnitPlatform()
-    ['E2E_RESOURCE_SERVICE_URL', 'E2E_SONG_SERVICE_URL'].each { name ->
+    ['E2E_RESOURCE_SERVICE_URL', 'E2E_SONG_SERVICE_URL', 'E2E_AUTH_TOKEN_URL', 'E2E_AUTH_CLIENT_ID', 'E2E_AUTH_CLIENT_SECRET'].each { name ->
         System.getenv(name)?.with { value -> environment name, value }
     }
     testLogging {

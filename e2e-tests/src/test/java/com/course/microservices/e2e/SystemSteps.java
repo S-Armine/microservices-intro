@@ -14,13 +14,17 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.Base64;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 public class SystemSteps {
 
-    private static final String RESOURCE_SERVICE_URL = env("E2E_RESOURCE_SERVICE_URL", "http://localhost:8080");
-    private static final String SONG_SERVICE_URL = env("E2E_SONG_SERVICE_URL", "http://localhost:8081");
+    private static final String RESOURCE_SERVICE_URL = env("E2E_RESOURCE_SERVICE_URL", "http://localhost:8083");
+    private static final String SONG_SERVICE_URL = env("E2E_SONG_SERVICE_URL", "http://localhost:8083");
+    private static final String AUTH_TOKEN_URL = env("E2E_AUTH_TOKEN_URL", "http://localhost:9000/oauth2/token");
+    private static final String AUTH_CLIENT_ID = env("E2E_AUTH_CLIENT_ID", "admin-client");
+    private static final String AUTH_CLIENT_SECRET = env("E2E_AUTH_CLIENT_SECRET", "admin-secret");
 
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
 
@@ -28,9 +32,10 @@ public class SystemSteps {
     private HttpResponse<byte[]> response;
     private HttpResponse<byte[]> downloaded;
     private long resourceId;
+    private String accessToken;
 
     @Before
-    public void skipWhenTheSystemIsNotRunning() throws InterruptedException {
+    public void skipWhenTheSystemIsNotRunning() {
         Assumptions.assumeTrue(isUp(RESOURCE_SERVICE_URL + "/resources/1") && isUp(SONG_SERVICE_URL + "/songs/1"),
                 "The system is not running (docker compose up), skipping end-to-end scenarios");
     }
@@ -146,19 +151,38 @@ public class SystemSteps {
 
     private HttpResponse<byte[]> send(HttpRequest request) throws Exception {
         HttpRequest boundedRequest = HttpRequest.newBuilder(request, (name, value) -> true)
+                .header("Authorization", "Bearer " + accessToken())
                 .timeout(Duration.ofSeconds(3)).build();
         return http.send(boundedRequest, HttpResponse.BodyHandlers.ofByteArray());
     }
 
-    private boolean isUp(String url) throws InterruptedException {
+    private boolean isUp(String url) {
         try {
-            int status = http.send(HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(3)).GET().build(),
-                    HttpResponse.BodyHandlers.discarding()).statusCode();
+            int status = send(HttpRequest.newBuilder(URI.create(url)).GET().build()).statusCode();
             assertThat(status).as("readiness response from %s", url).isIn(200, 404);
             return true;
-        } catch (IOException ex) {
+        } catch (Exception ex) {
             return false;
         }
+    }
+
+    private String accessToken() throws IOException, InterruptedException {
+        if (accessToken == null) {
+            String credentials = Base64.getEncoder()
+                    .encodeToString((AUTH_CLIENT_ID + ":" + AUTH_CLIENT_SECRET).getBytes(StandardCharsets.UTF_8));
+            HttpRequest tokenRequest = HttpRequest.newBuilder(URI.create(AUTH_TOKEN_URL))
+                    .header("Authorization", "Basic " + credentials)
+                    .header("Content-Type", "application/x-www-form-urlencoded")
+                    .timeout(Duration.ofSeconds(3))
+                    .POST(HttpRequest.BodyPublishers.ofString("grant_type=client_credentials&scope=admin"))
+                    .build();
+            HttpResponse<String> tokenResponse = http.send(tokenRequest, HttpResponse.BodyHandlers.ofString());
+            if (tokenResponse.statusCode() != 200) {
+                throw new IOException("Unable to obtain access token: HTTP " + tokenResponse.statusCode());
+            }
+            accessToken = JsonPath.parse(tokenResponse.body()).read("$.access_token", String.class);
+        }
+        return accessToken;
     }
 
     private static String env(String name, String fallback) {
